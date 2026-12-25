@@ -86,7 +86,9 @@ const muted = '#4a6158';
 const line = '#b3c1ba';
 const pale = '#d2dcd7';
 const white = '#ffffff';
-const bgLayer = '#e8ecea'; // 沉積層之間的縫，等於底色
+const seam = { green: '#5d9b86', orange: '#f79a68' }; // 沉積層之間的縫
+const missed = '#f4cdb7'; // 淺橘：沒做到的部分
+const inRange = '#8dbba9'; // 淺綠：區間
 
 const PAD = 120;
 const IN = 0.25; // 新頁淡入後才開始進場動畫
@@ -101,7 +103,9 @@ const TR_CSS = `
 @keyframes tr-layers { from { clip-path: inset(100% 0 0 0) } to { clip-path: inset(0 0 0 0) } }
 @keyframes tr-run { from { offset-distance: 0% } to { offset-distance: 100% } }
 @keyframes tr-tilt { from { transform: rotate(0deg) } to { transform: rotate(-30.6deg) } }
-@media (prefers-reduced-motion: reduce) { [data-tr] { animation: none !important } }
+/* 放在 Step 裡的動畫：等那一步出現才播 */
+[data-tr-live] [data-osd-step="revealed"] [data-tr-on] { animation: var(--tr-a) }
+@media (prefers-reduced-motion: reduce) { [data-tr], [data-tr-on] { animation: none !important } }
 `;
 if (typeof document !== 'undefined') {
   let el = document.getElementById(TR_STYLE_ID);
@@ -118,6 +122,13 @@ const useAnim = () => {
   const live = useIsActivePage();
   return (a: string): CSSProperties => ({ animation: live ? a : undefined });
 };
+
+// Step 裡的圖形用這個，不能用 useAnim（那是換頁時就開始播）
+const OnStep = ({ a, style, children }: { a: string; style?: CSSProperties; children?: ReactNode }) => (
+  <div data-tr-on="" style={{ ...style, '--tr-a': a } as CSSProperties}>
+    {children}
+  </div>
+);
 
 const Fade = ({ d = 0, style, children }: { d?: number; style?: CSSProperties; children: ReactNode }) => {
   const a = useAnim();
@@ -175,6 +186,7 @@ const Footer = () => {
 
 const Frame = ({ children }: { children: ReactNode }) => (
   <div
+    data-tr-live={useIsActivePage() ? '' : undefined}
     style={{
       position: 'relative',
       width: '100%',
@@ -253,13 +265,16 @@ const Bar = ({
   d?: number;
   nameW?: number;
   h?: number;
-  full?: number; // 畫出滿分的底，例如 100%
+  full?: number; // 畫出滿分的底，例如 100%；沒達到的部分是淺橘
 }) => {
   const a = useAnim();
   return (
     <div style={{ position: 'relative', display: 'flex', alignItems: 'center', height: h }}>
       {full ? (
-        <div style={{ position: 'absolute', left: nameW, width: full * scale, height: 48, background: '#cdd8d2' }} />
+        <div style={{ position: 'absolute', left: nameW, width: full * scale, height: 48, background: missed }} />
+      ) : null}
+      {full && from ? (
+        <div data-tr style={{ position: 'absolute', left: nameW, width: from * scale, height: 48, background: fill, transformOrigin: '0 50%', ...a(`tr-x 0.4s ${IN + d}s ${OUT} both`) }} />
       ) : null}
       <div style={{ width: nameW, flexShrink: 0, fontSize: 32, fontWeight: 700, lineHeight: 1.25 }}>{name}</div>
       <div style={{ width: from * scale, flexShrink: 0 }} />
@@ -270,9 +285,9 @@ const Bar = ({
           position: 'relative',
           flexShrink: 0,
           height: 48,
-          background: fill,
+          background: full && from ? inRange : fill,
           transformOrigin: '0 50%',
-          ...a(`tr-x 0.6s ${IN + d}s ${OUT} both`),
+          ...a(`tr-x 0.6s ${IN + d + (full && from ? 0.35 : 0)}s ${OUT} both`),
         }}
       />
       <Fade d={d + 0.5} style={{ marginLeft: 20 + (full ? (full - value) * scale : 0), fontSize: 36, fontWeight: 700, whiteSpace: 'nowrap' }}>

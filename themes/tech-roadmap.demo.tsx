@@ -31,7 +31,9 @@ const muted = '#4a6158';
 const line = '#b3c1ba';
 const pale = '#d2dcd7';
 const white = '#ffffff';
-const bgLayer = '#e8ecea'; // 沉積層之間的縫，等於底色
+const seam = { green: '#5d9b86', orange: '#f79a68' }; // 沉積層之間的縫
+const missed = '#f4cdb7'; // 淺橘：沒做到的部分
+const inRange = '#8dbba9'; // 淺綠：區間
 
 const PAD = 120;
 const IN = 0.25; // 新頁淡入後才開始進場動畫
@@ -48,7 +50,9 @@ const TR_CSS = `
 @keyframes tr-layers { from { clip-path: inset(100% 0 0 0) } to { clip-path: inset(0 0 0 0) } }
 @keyframes tr-run { from { offset-distance: 0% } to { offset-distance: 100% } }
 @keyframes tr-tilt { from { transform: rotate(0deg) } to { transform: rotate(-30.6deg) } }
-@media (prefers-reduced-motion: reduce) { [data-tr] { animation: none !important } }
+/* 放在 Step 裡的動畫：等那一步出現才播 */
+[data-tr-live] [data-osd-step="revealed"] [data-tr-on] { animation: var(--tr-a) }
+@media (prefers-reduced-motion: reduce) { [data-tr], [data-tr-on] { animation: none !important } }
 `;
 if (typeof document !== 'undefined') {
   let el = document.getElementById(TR_STYLE_ID);
@@ -65,6 +69,13 @@ const useAnim = () => {
   const live = useIsActivePage();
   return (a: string): CSSProperties => ({ animation: live ? a : undefined });
 };
+
+// Step 裡的圖形用這個，不能用 useAnim（那是換頁時就開始播）
+const OnStep = ({ a, style, children }: { a: string; style?: CSSProperties; children?: ReactNode }) => (
+  <div data-tr-on="" style={{ ...style, '--tr-a': a } as CSSProperties}>
+    {children}
+  </div>
+);
 
 const Fade = ({ d = 0, style, children }: { d?: number; style?: CSSProperties; children: ReactNode }) => {
   const a = useAnim();
@@ -121,6 +132,7 @@ const Footer = () => {
 
 const Frame = ({ children }: { children: ReactNode }) => (
   <div
+    data-tr-live={useIsActivePage() ? '' : undefined}
     style={{
       position: 'relative',
       width: '100%',
@@ -199,13 +211,16 @@ const Bar = ({
   d?: number;
   nameW?: number;
   h?: number;
-  full?: number; // 畫出滿分的底，例如 100%
+  full?: number; // 畫出滿分的底，例如 100%；沒達到的部分是淺橘
 }) => {
   const a = useAnim();
   return (
     <div style={{ position: 'relative', display: 'flex', alignItems: 'center', height: h }}>
       {full ? (
-        <div style={{ position: 'absolute', left: nameW, width: full * scale, height: 48, background: '#cdd8d2' }} />
+        <div style={{ position: 'absolute', left: nameW, width: full * scale, height: 48, background: missed }} />
+      ) : null}
+      {full && from ? (
+        <div data-tr style={{ position: 'absolute', left: nameW, width: from * scale, height: 48, background: fill, transformOrigin: '0 50%', ...a(`tr-x 0.4s ${IN + d}s ${OUT} both`) }} />
       ) : null}
       <div style={{ width: nameW, flexShrink: 0, fontSize: 32, fontWeight: 700, lineHeight: 1.25 }}>{name}</div>
       <div style={{ width: from * scale, flexShrink: 0 }} />
@@ -216,9 +231,9 @@ const Bar = ({
           position: 'relative',
           flexShrink: 0,
           height: 48,
-          background: fill,
+          background: full && from ? inRange : fill,
           transformOrigin: '0 50%',
-          ...a(`tr-x 0.6s ${IN + d}s ${OUT} both`),
+          ...a(`tr-x 0.6s ${IN + d + (full && from ? 0.35 : 0)}s ${OUT} both`),
         }}
       />
       <Fade d={d + 0.5} style={{ marginLeft: 20 + (full ? (full - value) * scale : 0), fontSize: 36, fontWeight: 700, whiteSpace: 'nowrap' }}>
@@ -357,7 +372,7 @@ const Est = ({ x, h, lo, hi, date, name, d, left }: { left?: boolean; x: number;
       ) : null}
       <g data-tr style={a(`tr-in 0.3s ${IN + d}s ease-out both`)}>
         <circle cx={x} cy={ly(h)} r="15" fill={can} />
-        <text x={left ? x - 38 : x + 38} y={ly(h) + (left ? -8 : 13)} textAnchor={left ? 'end' : 'start'} fontSize="38" fontWeight="700" fill={ink}>{h} 小時</text>
+        <text x={left ? x - 38 : h === 1 ? x - 14 : x + 38} y={ly(h) + (left ? -8 : h === 1 ? -32 : 13)} textAnchor={left ? 'end' : h === 1 ? 'middle' : 'start'} fontSize="38" fontWeight="700" fill={ink}>{h} 小時</text>
       </g>
       <text x={x} y="684" textAnchor="middle" fontSize="26" fill={ink}>{date}</text>
       <text x={x} y="718" textAnchor="middle" fontSize="24" fill={muted}>{name}</text>
@@ -370,7 +385,7 @@ const Horizon: Page = () => {
   const a = useAnim();
   return (
     <Frame>
-      <Title sub="縱軸：專家要花的時間。圓點是 AI 有一半機率能完成的長度，色塊是 95% 信賴區間">
+      <Title sub="縱軸（對數）：專家要花的時間。圓點是 AI 有一半機率能完成的長度，色塊是 95% 信賴區間">
         能獨立做的工作明顯變長，誤差也很大
       </Title>
       <svg width="1110" height="730" viewBox="0 0 1110 730" style={{ position: 'absolute', left: PAD - 20, top: 190 }}>
@@ -414,15 +429,16 @@ const Horizon: Page = () => {
 // 一層代表 0.01 分，像沉積一樣逐層長上去
 const Film = ({ x, layers, label, name, metric, fill, d }: { x: number; layers: number; label: string; name: ReactNode; metric: string; fill: string; d: number }) => {
   const a = useAnim();
+  const grow = Math.max(0.2, layers * 0.005);
   return (
     <div style={{ position: 'absolute', left: x, bottom: 0, width: 400 }}>
-      <Fade d={d + layers * 0.011} style={{ fontSize: 84, fontWeight: 700, lineHeight: 1.1, marginBottom: 10 }}>{label}</Fade>
+      <Fade d={d + grow} style={{ fontSize: 84, fontWeight: 700, lineHeight: 1.1, marginBottom: 10 }}>{label}</Fade>
       <div
         data-tr
         style={{
           height: layers * 4,
-          background: `repeating-linear-gradient(to top, ${fill} 0 3px, ${bgLayer} 3px 4px)`,
-          ...a(`tr-layers ${Math.max(0.25, layers * 0.011)}s ${IN + d}s steps(${layers}) both`),
+          background: `repeating-linear-gradient(to top, ${fill} 0 3px, ${fill === human ? seam.orange : seam.green} 3px 4px)`,
+          ...a(`tr-layers ${grow}s ${IN + d}s steps(${layers}) both`),
         }}
       />
       <div style={{ height: 14, background: ink }} />
@@ -441,14 +457,14 @@ const Ald: Page = () => (
       ALD／ALE 論文圖：看得懂是什麼，答不出數值
     </Title>
     <div style={{ position: 'absolute', left: PAD, width: 1300, top: 230, height: 690 }}>
-      <Film x={0} layers={92} label="0.92" name="回答是非題" metric="F1" fill={can} d={0.1} />
-      <Film x={440} layers={81} label="0.81" name="分辨是哪一種圖" metric="F1" fill={can} d={0.3} />
-      <Film x={880} layers={9} label="0.09" name="回答具體數值或名稱" metric="完全相符" fill={human} d={0.5} />
+      <Film x={0} layers={92} label="0.92" name="回答是非題" metric="F1" fill={can} d={0} />
+      <Film x={440} layers={81} label="0.81" name="分辨是哪一種圖" metric="F1" fill={can} d={0.45} />
+      <Film x={880} layers={9} label="0.09" name="回答具體數值或名稱" metric="完全相符" fill={human} d={1.35} />
     </div>
     <div style={{ position: 'absolute', left: 1450, right: PAD, top: 330, fontSize: 28, lineHeight: 1.6 }}>
-      <p style={{ margin: 0 }}><b>F1</b> 兼顧漏抓與誤抓。<b>完全相符</b>要一字不差，特別嚴。</p>
-      <p style={{ margin: '28px 0 0' }}>參賽的以開源模型為主，不是各家旗艦。</p>
-      <p style={{ margin: '28px 0 0' }}>評分和上一頁不同，數字不能直接比。</p>
+      <p style={{ margin: 0 }}><b>F1</b> 兼顧漏抓與誤抓。<br /><b>完全相符</b>要一字不差，<br />特別嚴。</p>
+      <p style={{ margin: '28px 0 0' }}>參賽的以開源模型為主，<br />不是各家旗艦。</p>
+      <p style={{ margin: '28px 0 0' }}>評分和上一頁不同，<br />數字不能直接比。</p>
     </div>
     <Source>來源：ICDAR 2026 ALD/E 競賽，arXiv 2607.26848，2026 年 7 月預印本。各項第一名成績。</Source>
   </Frame>
@@ -580,9 +596,9 @@ const Tcad: Page = () => {
         <div style={{ position: 'absolute', left: 24, top: 420, lineHeight: '200px', fontSize: 34, fontWeight: 700 }}>TCAD</div>
         <svg width="960" height="620" viewBox="0 0 960 620" style={{ position: 'absolute', left: 0, top: 0 }} aria-hidden>
           <path data-tr d="M330 310 H700 V100 H900 V520 H330 V310" fill="none" stroke={ink} strokeWidth="6" pathLength={1} strokeDasharray="1" style={a(`tr-draw 1.2s ${IN + 0.1}s ${OUT} both`)} />
-          <path data-tr style={a(`tr-in 0.3s ${IN + 1.1}s both`)} d="M530 294 L550 310 L530 326 M684 180 L700 162 L716 180 M884 330 L900 350 L916 330 M314 392 L330 372 L346 392" fill="none" stroke={ink} strokeWidth="6" />
+          <path data-tr style={a(`tr-in 0.3s ${IN + 1.1}s both`)} d="M539 292 L557 310 L539 328 M682 177 L700 159 L718 177 M882 330 L900 350 L918 330 M312 387 L330 369 L348 387" fill="none" stroke={ink} strokeWidth="6" />
         </svg>
-        <div data-tr style={{ position: 'absolute', left: 0, top: 0, width: 26, height: 26, borderRadius: 13, background: white, border: `6px solid ${human}`, boxSizing: 'border-box', offsetPath: "path('M330 310 H700 V100 H900 V520 H330 V310')", offsetRotate: '0deg', offsetDistance: '18%', ...a('tr-run 6s 1.6s linear infinite') }} />
+        <div data-tr style={{ position: 'absolute', left: 0, top: 0, width: 26, height: 26, borderRadius: 13, background: white, border: `6px solid ${human}`, boxSizing: 'border-box', offsetPath: "path('M330 310 H700 V100 H900 V520 H330 V310')", offsetRotate: '0deg', offsetDistance: '18%', ...a('tr-run 6s 4s linear infinite') }} />
         <Box x={190} y={254} w={280} fill={can}>比對量測<br />與模擬曲線</Box>
         <Box x={560} y={254} w={280} fill={can}>挑物理模型<br />改參數</Box>
         <Box x={560} y={44} w={280} fill={human} color={ink}>核准，或退回</Box>
@@ -600,7 +616,7 @@ const Tcad: Page = () => {
       </div>
       <Steps>
         <Step>
-          <div style={{ position: 'absolute', left: 1140, right: PAD, top: 556, borderTop: `6px solid ${human}`, paddingTop: 20 }}>
+          <div style={{ position: 'absolute', left: 1140, right: PAD, top: 580, borderTop: `6px solid ${human}`, paddingTop: 20 }}>
             <div style={{ fontSize: 32, fontWeight: 700, color: humanInk }}>論文沒有證明的事</div>
             <ul style={{ listStyle: 'disc', margin: '10px 0 0', padding: '0 0 0 32px', fontSize: 29, lineHeight: 1.5 }}>
               <li>沒給 Vth 大小與元件變異，無法判斷誤差好壞</li>
