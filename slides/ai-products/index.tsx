@@ -158,11 +158,11 @@ const Product = ({
 }) => (
   <section
     style={{
-      height: 256,
+      height: 264,
       boxSizing: 'border-box',
       background: '#ffffff',
       borderRadius: 'var(--osd-radius)',
-      padding: '34px 40px 0',
+      padding: '28px 40px 0',
     }}
   >
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
