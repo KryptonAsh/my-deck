@@ -158,14 +158,11 @@ const Product = ({
 }) => (
   <section
     style={{
-      flex: 1,
+      height: 256,
       boxSizing: 'border-box',
       background: '#ffffff',
       borderRadius: 'var(--osd-radius)',
-      padding: '24px 40px',
-      display: 'flex',
-      flexDirection: 'column',
-      justifyContent: 'center',
+      padding: '34px 40px 0',
     }}
   >
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -256,7 +253,7 @@ const Engine: Page = () => (
       </div>
       <div style={{ width: 2, height: 300, background: rule }} />
       <div style={{ flex: 1 }}>
-        <div style={{ fontSize: 88, fontWeight: 700, lineHeight: 1.2, color: 'var(--osd-accent)' }}>
+        <div style={{ fontSize: 88, fontWeight: 700, lineHeight: 1.2 }}>
           產品是車子
         </div>
         <p style={{ fontSize: 36, color: muted, margin: '24px 0 0' }}>
@@ -521,9 +518,13 @@ const Google: Page = () => (
     }
     note={
       <>
-        Gemini 任務就是 5 月發表的 Gemini Spark，11 月起改名。
+        Gemini 任務就是 5 月發表的
         <br />
-        工程師口中的「agy」就是 Antigravity。
+        Gemini Spark，11 月起改名。
+        <span style={{ display: 'block', height: 22 }} />
+        工程師口中的「agy」
+        <br />
+        就是 Antigravity。
       </>
     }
   >
@@ -555,9 +556,13 @@ const SpaceXSI: Page = () => (
     line="一次請一整隊 AI 同事"
     note={
       <>
-        馬斯克的 AI 公司，以前叫 xAI、SpaceXAI，10 月起改名。
+        馬斯克的 AI 公司，以前叫
         <br />
-        Grok Build 前身是很紅的程式編輯器 Cursor。
+        xAI、SpaceXAI，10 月起改名。
+        <span style={{ display: 'block', height: 22 }} />
+        Grok Build 前身是很紅的
+        <br />
+        程式編輯器 Cursor。
       </>
     }
   >
@@ -598,17 +603,17 @@ const Meta: Page = () => (
     }
   >
     <Product
+      kind="chat"
+      name="Meta AI"
+      what="Facebook、Instagram、WhatsApp 裡的聊天助理"
+      example="在 Instagram 裡直接問「這道菜怎麼做」"
+    />
+    <Product
       kind="helper"
       name="Muse"
       what="人人可用的生活助理，有免費版，12 月 10 日來台"
       example="比較 momo、PChome、蝦皮的價格"
       limit="台灣還不能代付款、打電話；國外媒體實測，三筆交易都沒完成"
-    />
-    <Product
-      kind="chat"
-      name="Meta AI"
-      what="Facebook、Instagram、WhatsApp 裡的聊天助理"
-      example="在 Instagram 裡直接問「這道菜怎麼做」"
     />
     <Product
       kind="code"
@@ -928,10 +933,10 @@ const PriceHelper: Page = () => (
   </Frame>
 );
 
-const Pick = ({ need, pick }: { need: string; pick: string }) => (
+const Pick = ({ kind, need, pick }: { kind: Role; need: string; pick: string }) => (
   <Row cols="840px 1fr" h={100}>
     <span>{need}</span>
-    <span style={{ fontWeight: 700, color: 'var(--osd-accent)' }}>{pick}</span>
+    <span style={{ fontWeight: 700, color: role[kind].ink }}>{pick}</span>
   </Row>
 );
 
@@ -940,20 +945,20 @@ const Choose: Page = () => (
   <Frame>
     <Title>怎麼選：從你每天在用的軟體開始</Title>
     <div style={{ marginTop: 52, borderTop: `1px solid ${rule}` }}>
-      <Pick need="平常都用 Word、Excel、PowerPoint" pick="Microsoft 365 Copilot" />
-      <Pick need="平常都用 Gmail" pick="Gemini" />
-      <Pick need="只想要一個什麼都能問的" pick="ChatGPT" />
-      <Pick need="常寫報告、看長文件" pick="Claude" />
-      <Pick need="想免費試試看生活助理" pick="Muse 或 Gemini 任務" />
-      <Pick need="部門想要好幾個 AI 分工" pick="Grok Bot" />
-      <Pick need="要做系統或網站（請工程師試）" pick="Claude Code、Codex" />
+      <Pick kind="chat" need="平常都用 Word、Excel、PowerPoint" pick="Microsoft 365 Copilot" />
+      <Pick kind="chat" need="平常都用 Gmail" pick="Gemini" />
+      <Pick kind="chat" need="只想要一個什麼都能問的" pick="ChatGPT" />
+      <Pick kind="chat" need="常寫報告、看長文件" pick="Claude" />
+      <Pick kind="helper" need="想免費試試看生活助理" pick="Muse 或 Gemini 任務" />
+      <Pick kind="helper" need="部門想要好幾個 AI 分工" pick="Grok Bot" />
+      <Pick kind="code" need="要做系統或網站（請工程師試）" pick="Claude Code、Codex" />
     </div>
   </Frame>
 );
 
 const Habit = ({ n, head, body }: { n: string; head: string; body: string }) => (
   <div style={{ display: 'flex', gap: 48, alignItems: 'baseline' }}>
-    <span style={{ fontSize: 72, fontWeight: 700, color: 'var(--osd-accent)', width: 60 }}>{n}</span>
+    <span style={{ fontSize: 72, fontWeight: 700, color: muted, width: 60 }}>{n}</span>
     <div>
       <div style={{ fontSize: 48, fontWeight: 700, lineHeight: 1.35 }}>{head}</div>
       <p style={{ fontSize: 32, color: muted, margin: '10px 0 0' }}>{body}</p>
