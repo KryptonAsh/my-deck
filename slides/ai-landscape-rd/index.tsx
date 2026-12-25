@@ -50,7 +50,9 @@ const muted = '#4a6158';
 const line = '#b3c1ba';
 const pale = '#d2dcd7';
 const white = '#ffffff';
-const bgLayer = '#e8ecea'; // 沉積層之間的縫，等於底色
+const seam = { green: '#5d9b86', orange: '#f79a68' }; // 沉積層之間的縫
+const missed = '#f4cdb7'; // 淺橘：沒做到的部分
+const inRange = '#8dbba9'; // 淺綠：區間
 
 const PAD = 120;
 const IN = 0.25; // 新頁淡入後才開始進場動畫
@@ -65,7 +67,9 @@ const TR_CSS = `
 @keyframes tr-layers { from { clip-path: inset(100% 0 0 0) } to { clip-path: inset(0 0 0 0) } }
 @keyframes tr-run { from { offset-distance: 0% } to { offset-distance: 100% } }
 @keyframes tr-tilt { from { transform: rotate(0deg) } to { transform: rotate(-30.6deg) } }
-@media (prefers-reduced-motion: reduce) { [data-tr] { animation: none !important } }
+/* 放在 Step 裡的動畫：等那一步出現才播 */
+[data-tr-live] [data-osd-step="revealed"] [data-tr-on] { animation: var(--tr-a) }
+@media (prefers-reduced-motion: reduce) { [data-tr], [data-tr-on] { animation: none !important } }
 `;
 if (typeof document !== 'undefined') {
   let el = document.getElementById(TR_STYLE_ID);
@@ -82,6 +86,13 @@ const useAnim = () => {
   const live = useIsActivePage();
   return (a: string): CSSProperties => ({ animation: live ? a : undefined });
 };
+
+// Step 裡的圖形用這個，不能用 useAnim（那是換頁時就開始播）
+const OnStep = ({ a, style, children }: { a: string; style?: CSSProperties; children?: ReactNode }) => (
+  <div data-tr-on="" style={{ ...style, '--tr-a': a } as CSSProperties}>
+    {children}
+  </div>
+);
 
 const Fade = ({ d = 0, style, children }: { d?: number; style?: CSSProperties; children: ReactNode }) => {
   const a = useAnim();
@@ -139,6 +150,7 @@ const Footer = () => {
 
 const Frame = ({ children }: { children: ReactNode }) => (
   <div
+    data-tr-live={useIsActivePage() ? '' : undefined}
     style={{
       position: 'relative',
       width: '100%',
@@ -217,13 +229,16 @@ const Bar = ({
   d?: number;
   nameW?: number;
   h?: number;
-  full?: number; // 畫出滿分的底，例如 100%
+  full?: number; // 畫出滿分的底，例如 100%；沒達到的部分是淺橘
 }) => {
   const a = useAnim();
   return (
     <div style={{ position: 'relative', display: 'flex', alignItems: 'center', height: h }}>
       {full ? (
-        <div style={{ position: 'absolute', left: nameW, width: full * scale, height: 48, background: '#cdd8d2' }} />
+        <div style={{ position: 'absolute', left: nameW, width: full * scale, height: 48, background: missed }} />
+      ) : null}
+      {full && from ? (
+        <div data-tr style={{ position: 'absolute', left: nameW, width: from * scale, height: 48, background: fill, transformOrigin: '0 50%', ...a(`tr-x 0.4s ${IN + d}s ${OUT} both`) }} />
       ) : null}
       <div style={{ width: nameW, flexShrink: 0, fontSize: 32, fontWeight: 700, lineHeight: 1.25 }}>{name}</div>
       <div style={{ width: from * scale, flexShrink: 0 }} />
@@ -234,9 +249,9 @@ const Bar = ({
           position: 'relative',
           flexShrink: 0,
           height: 48,
-          background: fill,
+          background: full && from ? inRange : fill,
           transformOrigin: '0 50%',
-          ...a(`tr-x 0.6s ${IN + d}s ${OUT} both`),
+          ...a(`tr-x 0.6s ${IN + d + (full && from ? 0.35 : 0)}s ${OUT} both`),
         }}
       />
       <Fade d={d + 0.5} style={{ marginLeft: 20 + (full ? (full - value) * scale : 0), fontSize: 36, fontWeight: 700, whiteSpace: 'nowrap' }}>
@@ -341,7 +356,7 @@ const Points: Page = () => (
               <>
                 專家要花這麼久的軟體類工作，最新模型約一半機率能完成
                 <br />
-                （沒測過半導體）
+                <span style={{ marginLeft: '-0.5em' }}>（沒測過半導體）</span>
               </>
             } act="先問成功率、是量測還是模擬、人做了哪一段" />
         </Step>
@@ -408,7 +423,7 @@ const Est = ({ x, h, lo, hi, date, name, d, left }: { left?: boolean; x: number;
       ) : null}
       <g data-tr style={a(`tr-in 0.3s ${IN + d}s ease-out both`)}>
         <circle cx={x} cy={ly(h)} r="15" fill={can} />
-        <text x={left ? x - 38 : x + 38} y={ly(h) + (left ? -8 : 13)} textAnchor={left ? 'end' : 'start'} fontSize="38" fontWeight="700" fill={ink}>{h} 小時</text>
+        <text x={left ? x - 38 : h === 1 ? x - 14 : x + 38} y={ly(h) + (left ? -8 : h === 1 ? -32 : 13)} textAnchor={left ? 'end' : h === 1 ? 'middle' : 'start'} fontSize="38" fontWeight="700" fill={ink}>{h} 小時</text>
       </g>
       <text x={x} y="684" textAnchor="middle" fontSize="26" fill={ink}>{date}</text>
       <text x={x} y="718" textAnchor="middle" fontSize="24" fill={muted}>{name}</text>
@@ -421,7 +436,7 @@ const Horizon: Page = () => {
   const a = useAnim();
   return (
     <Frame>
-      <Title sub="縱軸：專家要花的時間。圓點是 AI 有一半機率能完成的長度，色塊是 95% 信賴區間">
+      <Title sub="縱軸（對數）：專家要花的時間。圓點是 AI 有一半機率能完成的長度，色塊是 95% 信賴區間">
         能獨立做的工作明顯變長，誤差也很大
       </Title>
       <svg width="1110" height="730" viewBox="0 0 1110 730" style={{ position: 'absolute', left: PAD - 20, top: 190 }}>
@@ -479,7 +494,11 @@ const Summary: Page = () => (
       <Step>
         <div style={{ position: 'absolute', left: 1080, width: 720, top: 250, height: 640, background: ink, color: white, boxSizing: 'border-box', padding: '48px 52px' }}>
           <div style={{ fontSize: 30, color: '#a9c4b8' }}>不要只說</div>
-          <div style={{ fontSize: 38, marginTop: 6, textDecoration: 'line-through', textDecorationColor: human, textDecorationThickness: 4 }}>幫我審這份報告</div>
+          <div style={{ position: 'relative', display: 'inline-block', fontSize: 38, marginTop: 6 }}>
+            幫我審這份報告
+            <OnStep a={`tr-x 0.35s 0.5s ${OUT} both`} style={{ position: 'absolute', left: -8, right: -8, top: 27, height: 5, background: human, transformOrigin: '0 50%' }} />
+          </div>
+          <OnStep a="tr-in 0.35s 1s ease-out both">
           <div style={{ fontSize: 30, color: '#a9c4b8', marginTop: 44 }}>改成</div>
           <div style={{ fontSize: 38, fontWeight: 700, lineHeight: 1.55, marginTop: 6 }}>
             逐條列出這份報告的結論，
@@ -491,6 +510,7 @@ const Summary: Page = () => (
             找不到的，標記為「缺」。
           </div>
           <div style={{ fontSize: 30, marginTop: 44, color: '#ffb48a' }}>這樣每一條都能回原文核對</div>
+          </OnStep>
         </div>
       </Step>
     </Steps>
@@ -505,9 +525,9 @@ const Figures: Page = () => {
     <Frame>
       <Title sub="真實論文圖的讀值正確率：化學與材料，24 類圖表">讀圖表：懂原理，讀不準</Title>
       <div style={{ position: 'absolute', left: PAD, top: 262 }}>
-        <Bar name="GPT-6 Astra" nameW={300} value={67.6} scale={5.2} full={100} label="67.6%" fill={can} d={0.1} h={118} />
-        <Bar name="Claude Opus 5.5" nameW={300} value={65} scale={5.2} full={100} label="65.0%" fill={can} d={0.25} h={118} />
-        <Bar name="其餘九個模型" nameW={300} from={46.3} value={63.2} scale={5.2} full={100} label="46–63%" fill={can} d={0.4} h={118} />
+        <Bar name="GPT-6 Astra" nameW={300} value={67.6} scale={5} full={100} label="67.6%" fill={can} d={0.1} h={118} />
+        <Bar name="Claude Opus 5.5" nameW={300} value={65} scale={5} full={100} label="65.0%" fill={can} d={0.25} h={118} />
+        <Bar name="其餘九個模型" nameW={300} from={46.3} value={63.2} scale={5} full={100} label="46–63%" fill={can} d={0.4} h={118} />
         <p style={{ width: 880, fontSize: 32, lineHeight: 1.6, margin: '36px 0 0' }}>
           每個模型都通過原理測驗，問題出在讀圖。
           <br />
@@ -521,19 +541,19 @@ const Figures: Page = () => {
           接觸角就讀偏 30.6 度
         </div>
         <svg width="660" height="360" viewBox="0 0 660 360" style={{ position: 'absolute', left: 0, top: 160 }} aria-hidden>
-          <path d="M190 290 C170 170 260 100 340 100 C420 100 510 170 490 290 Z" fill={pale} />
+          <path d="M190 290 C165 140 250 96 340 96 C430 96 515 140 490 290 Z" fill={pale} />
           <line x1="60" x2="600" y1="290" y2="290" stroke={ink} strokeWidth="6" />
           <g transform="translate(490 290)">
-            <line x1="0" y1="0" x2="34" y2="-220" stroke={can} strokeWidth="7" />
+            <line x1="0" y1="0" x2="37" y2="-222" stroke={can} strokeWidth="7" />
             <g data-tr style={{ transform: 'rotate(-30.6deg)', ...a(`tr-tilt 1s ${IN + 0.7}s cubic-bezier(0.4, 0, 0.2, 1) both`) }}>
-              <line x1="0" y1="0" x2="34" y2="-220" stroke={human} strokeWidth="7" strokeDasharray="16 10" />
+              <line x1="0" y1="0" x2="37" y2="-222" stroke={human} strokeWidth="7" strokeDasharray="16 10" />
             </g>
           </g>
           <text x="540" y="84" fontSize="28" fontWeight="700" fill={can}>原本</text>
           <text x="372" y="72" fontSize="28" fontWeight="700" fill={humanInk} textAnchor="end">讀偏</text>
         </svg>
         <div style={{ position: 'absolute', left: 44, right: 44, bottom: 28, fontSize: 26, lineHeight: 1.45, color: muted }}>
-          GPT-5.6 Sol，正確率同時降 21.7 個百分點。角度差依比例，方向與液滴為示意。
+          GPT-5.6 Sol，正確率同時降 21.7 個百分點。<br />角度差依比例，方向與液滴為示意。
         </div>
       </div>
       <Source>來源：MeasureTwin，arXiv 2612.32751，2026 年 12 月預印本，1,245 題。只查到摘要，未確認「正確」容許多少誤差。</Source>
@@ -544,15 +564,16 @@ const Figures: Page = () => {
 // 一層代表 0.01 分，像沉積一樣逐層長上去
 const Film = ({ x, layers, label, name, metric, fill, d }: { x: number; layers: number; label: string; name: ReactNode; metric: string; fill: string; d: number }) => {
   const a = useAnim();
+  const grow = Math.max(0.2, layers * 0.005);
   return (
     <div style={{ position: 'absolute', left: x, bottom: 0, width: 400 }}>
-      <Fade d={d + layers * 0.011} style={{ fontSize: 84, fontWeight: 700, lineHeight: 1.1, marginBottom: 10 }}>{label}</Fade>
+      <Fade d={d + grow} style={{ fontSize: 84, fontWeight: 700, lineHeight: 1.1, marginBottom: 10 }}>{label}</Fade>
       <div
         data-tr
         style={{
           height: layers * 4,
-          background: `repeating-linear-gradient(to top, ${fill} 0 3px, ${bgLayer} 3px 4px)`,
-          ...a(`tr-layers ${Math.max(0.25, layers * 0.011)}s ${IN + d}s steps(${layers}) both`),
+          background: `repeating-linear-gradient(to top, ${fill} 0 3px, ${fill === human ? seam.orange : seam.green} 3px 4px)`,
+          ...a(`tr-layers ${grow}s ${IN + d}s steps(${layers}) both`),
         }}
       />
       <div style={{ height: 14, background: ink }} />
@@ -571,14 +592,14 @@ const Ald: Page = () => (
       ALD／ALE 論文圖：看得懂是什麼，答不出數值
     </Title>
     <div style={{ position: 'absolute', left: PAD, width: 1300, top: 230, height: 690 }}>
-      <Film x={0} layers={92} label="0.92" name="回答是非題" metric="F1" fill={can} d={0.1} />
-      <Film x={440} layers={81} label="0.81" name="分辨是哪一種圖" metric="F1" fill={can} d={0.3} />
-      <Film x={880} layers={9} label="0.09" name="回答具體數值或名稱" metric="完全相符" fill={human} d={0.5} />
+      <Film x={0} layers={92} label="0.92" name="回答是非題" metric="F1" fill={can} d={0} />
+      <Film x={440} layers={81} label="0.81" name="分辨是哪一種圖" metric="F1" fill={can} d={0.45} />
+      <Film x={880} layers={9} label="0.09" name="回答具體數值或名稱" metric="完全相符" fill={human} d={1.35} />
     </div>
     <div style={{ position: 'absolute', left: 1450, right: PAD, top: 330, fontSize: 28, lineHeight: 1.6 }}>
-      <p style={{ margin: 0 }}><b>F1</b> 兼顧漏抓與誤抓。<b>完全相符</b>要一字不差，特別嚴。</p>
-      <p style={{ margin: '28px 0 0' }}>參賽的以開源模型為主，不是各家旗艦。</p>
-      <p style={{ margin: '28px 0 0' }}>評分和上一頁不同，數字不能直接比。</p>
+      <p style={{ margin: 0 }}><b>F1</b> 兼顧漏抓與誤抓。<br /><b>完全相符</b>要一字不差，<br />特別嚴。</p>
+      <p style={{ margin: '28px 0 0' }}>參賽的以開源模型為主，<br />不是各家旗艦。</p>
+      <p style={{ margin: '28px 0 0' }}>評分和上一頁不同，<br />數字不能直接比。</p>
     </div>
     <Source>來源：ICDAR 2026 ALD/E 競賽，arXiv 2607.26848，2026 年 7 月預印本。各項第一名成績。</Source>
   </Frame>
@@ -602,14 +623,16 @@ const Citations: Page = () => (
           <div style={{ fontSize: 28, color: muted, marginTop: 6 }}>Gemini 2.5 Pro 打不開的網址</div>
           <div style={{ marginTop: 36, fontSize: 30 }}>檢查前</div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
-            <div style={{ width: 330, height: 56, background: human }} />
-            <b style={{ fontSize: 44 }}>6.1%</b>
+            <OnStep a={`tr-x 0.6s 0.3s ${OUT} both`} style={{ width: 232, height: 56, background: human, transformOrigin: '0 50%' }} />
+            <OnStep a="tr-in 0.2s 0.85s both" style={{ fontSize: 44, fontWeight: 700 }}>6.1%</OnStep>
           </div>
-          <div style={{ marginTop: 28, fontSize: 30 }}>檢查後</div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
-            <div style={{ width: 6, height: 56, background: can }} />
-            <b style={{ fontSize: 44 }}>0.1%</b>
-          </div>
+          <OnStep a="tr-in 0.3s 1.3s both">
+            <div style={{ marginTop: 28, fontSize: 30 }}>檢查後</div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
+              <div style={{ width: 4, height: 56, background: can }} />
+              <b style={{ fontSize: 44 }}>0.1%</b>
+            </div>
+          </OnStep>
           <div style={{ marginTop: 40, fontSize: 30, lineHeight: 1.55, borderTop: `2px solid ${line}`, paddingTop: 24 }}>
             網址存在，不代表論文支持那句話。
             <br />
@@ -698,7 +721,7 @@ const Notebook: Page = () => {
           <path d="M1176 163 H1676 M1176 226 H1676 M1340 40 V290 M1508 40 V290" stroke={line} strokeWidth="3" />
           <g fontSize="26" fill={white} fontWeight="700"><text x="1194" y="80">元件</text><text x="1358" y="80">指標</text><text x="1526" y="80">條件</text></g>
           <g fill={can}><rect x="1194" y="122" width="96" height="16" /><rect x="1358" y="122" width="76" height="16" /><rect x="1526" y="122" width="90" height="16" /><rect x="1194" y="186" width="80" height="16" /><rect x="1358" y="186" width="96" height="16" /><rect x="1526" y="186" width="70" height="16" /><rect x="1194" y="250" width="104" height="16" /><rect x="1358" y="250" width="64" height="16" /><rect x="1526" y="250" width="84" height="16" /></g>
-          <g fill={human}><circle cx="1652" cy="130" r="11" /><circle cx="1652" cy="194" r="11" /><circle cx="1652" cy="258" r="11" /></g>
+          <g fill={ink}><circle cx="1652" cy="130" r="11" /><circle cx="1652" cy="194" r="11" /><circle cx="1652" cy="258" r="11" /></g>
         </g>
       </svg>
       <Fade d={0.45} style={{ position: 'absolute', left: 560, width: 570, top: 252, background: can, color: white, boxSizing: 'border-box', padding: '26px 34px', fontSize: 30, lineHeight: 1.55 }}>
@@ -711,9 +734,9 @@ const Notebook: Page = () => {
       <div style={{ position: 'absolute', left: PAD, top: 556, fontSize: 32, fontWeight: 700 }}>上傳論文</div>
       <div style={{ position: 'absolute', left: 560, top: 556, fontSize: 32, fontWeight: 700 }}>針對這批論文提問</div>
       <div style={{ position: 'absolute', left: 1296, top: 556, fontSize: 32, fontWeight: 700 }}>
-        整理成表，<span style={{ color: humanInk }}>附出處</span>可點回原文
+        整理成表，<span style={{ color: can }}>附出處</span>可點回原文
       </div>
-      <div style={{ position: 'absolute', left: PAD, right: PAD, top: 660, display: 'grid', gridTemplateColumns: '420px 560px 1fr', columnGap: 40, borderTop: `3px solid ${ink}`, paddingTop: 26 }}>
+      <div style={{ position: 'absolute', left: PAD, right: PAD, top: 660, display: 'grid', gridTemplateColumns: '440px 736px 1fr', borderTop: `3px solid ${ink}`, paddingTop: 26 }}>
         <div>
           <div style={{ fontSize: 32, fontWeight: 700 }}>容量</div>
           <div style={{ fontSize: 30, marginTop: 8 }}>免費版每本 50 份資料，<br />Pro 版 300 份</div>
@@ -741,9 +764,11 @@ const Products: Page = () => (
       <Head cols={prodCols}>
         <Cell>公司</Cell>
         <Cell>旗艦模型</Cell>
-        <Cell>對話與長任務</Cell>
-        <Cell>主動助理</Cell>
-        <Cell>執行工具</Cell>
+        <div style={{ gridColumn: '3 / 6', display: 'grid', gridTemplateColumns: '380px 300px 310px', height: 64, alignItems: 'center', background: can }}>
+          <Cell>對話與長任務</Cell>
+          <Cell>主動助理</Cell>
+          <Cell>執行工具</Cell>
+        </div>
       </Head>
       <Row cols={prodCols} h={84} d={0.1}><Cell bold>Google</Cell><Cell>Gemini 4 Carbon</Cell><Cell>Gemini</Cell><Cell>Gemini 任務</Cell><Cell>Antigravity</Cell></Row>
       <Row cols={prodCols} h={84} d={0.18}><Cell bold>OpenAI</Cell><Cell>GPT-6.3 Astra</Cell><Cell>ChatGPT</Cell><Cell>dots</Cell><Cell>Codex</Cell></Row>
@@ -752,9 +777,9 @@ const Products: Page = () => (
       <Row cols={prodCols} h={84} d={0.42}><Cell bold>Microsoft</Cell><Cell>可選多家模型</Cell><Cell>Microsoft 365 Copilot</Cell><Cell>—</Cell><Cell>GitHub Copilot</Cell></Row>
     </div>
     <div style={{ position: 'absolute', left: PAD, right: PAD, top: 710, display: 'grid', gridTemplateColumns: '400px 420px 1fr', columnGap: 40, fontSize: 30, lineHeight: 1.5 }}>
-      <div><b>對話與長任務</b><br />你給題目，它交成果</div>
-      <div><b>主動助理</b><br />它盯進度，有事才找你</div>
-      <div><b>執行工具</b><br />市面上叫「寫程式工具」。它能操作電腦、執行軟體，<br />所以也能跑模擬：後面的 TCAD 案例就是用 Codex</div>
+      <div><b style={{ color: can }}>對話與長任務</b><br />你給題目，它交成果</div>
+      <div><b style={{ color: can }}>主動助理</b><br />它盯進度，有事才找你</div>
+      <div><b style={{ color: can }}>執行工具</b><br />市面上叫「寫程式工具」。它能操作電腦、執行軟體，<br />所以也能跑模擬：後面的 TCAD 案例就是用 Codex</div>
     </div>
     <Source>SpaceXSI 原名 xAI、SpaceXAI。前面的測試成績多半來自早一版的模型。整理日期 2026-12-25。</Source>
   </Frame>
@@ -836,9 +861,9 @@ const Tcad: Page = () => {
         <div style={{ position: 'absolute', left: 24, top: 420, lineHeight: '200px', fontSize: 34, fontWeight: 700 }}>TCAD</div>
         <svg width="960" height="620" viewBox="0 0 960 620" style={{ position: 'absolute', left: 0, top: 0 }} aria-hidden>
           <path data-tr d="M330 310 H700 V100 H900 V520 H330 V310" fill="none" stroke={ink} strokeWidth="6" pathLength={1} strokeDasharray="1" style={a(`tr-draw 1.2s ${IN + 0.1}s ${OUT} both`)} />
-          <path data-tr style={a(`tr-in 0.3s ${IN + 1.1}s both`)} d="M530 294 L550 310 L530 326 M684 180 L700 162 L716 180 M884 330 L900 350 L916 330 M314 392 L330 372 L346 392" fill="none" stroke={ink} strokeWidth="6" />
+          <path data-tr style={a(`tr-in 0.3s ${IN + 1.1}s both`)} d="M539 292 L557 310 L539 328 M682 177 L700 159 L718 177 M882 330 L900 350 L918 330 M312 387 L330 369 L348 387" fill="none" stroke={ink} strokeWidth="6" />
         </svg>
-        <div data-tr style={{ position: 'absolute', left: 0, top: 0, width: 26, height: 26, borderRadius: 13, background: white, border: `6px solid ${human}`, boxSizing: 'border-box', offsetPath: "path('M330 310 H700 V100 H900 V520 H330 V310')", offsetRotate: '0deg', offsetDistance: '18%', ...a('tr-run 6s 1.6s linear infinite') }} />
+        <div data-tr style={{ position: 'absolute', left: 0, top: 0, width: 26, height: 26, borderRadius: 13, background: white, border: `6px solid ${human}`, boxSizing: 'border-box', offsetPath: "path('M330 310 H700 V100 H900 V520 H330 V310')", offsetRotate: '0deg', offsetDistance: '18%', ...a('tr-run 6s 4s linear infinite') }} />
         <Box x={190} y={254} w={280} fill={can}>比對量測<br />與模擬曲線</Box>
         <Box x={560} y={254} w={280} fill={can}>挑物理模型<br />改參數</Box>
         <Box x={560} y={44} w={280} fill={human} color={ink}>核准，或退回</Box>
@@ -856,7 +881,7 @@ const Tcad: Page = () => {
       </div>
       <Steps>
         <Step>
-          <div style={{ position: 'absolute', left: 1140, right: PAD, top: 556, borderTop: `6px solid ${human}`, paddingTop: 20 }}>
+          <div style={{ position: 'absolute', left: 1140, right: PAD, top: 580, borderTop: `6px solid ${human}`, paddingTop: 20 }}>
             <div style={{ fontSize: 32, fontWeight: 700, color: humanInk }}>論文沒有證明的事</div>
             <ul style={{ listStyle: 'disc', margin: '10px 0 0', padding: '0 0 0 32px', fontSize: 29, lineHeight: 1.5 }}>
               <li>沒給 Vth 大小與元件變異，無法判斷誤差好壞</li>
@@ -874,12 +899,12 @@ const Tcad: Page = () => {
 const Place = ({ x, w, top, name, sub, fate, fit, d }: { x: number; w: number; top: string; name: string; sub: string; fate: ReactNode; fit: string; d: number }) => {
   const a = useAnim();
   return (
-    <div style={{ position: 'absolute', left: x, width: w, top: 0, height: 560, background: white }}>
+    <div style={{ position: 'absolute', left: x, width: w, top: 0, height: 512, background: white }}>
       <div data-tr style={{ height: 16, background: top, transformOrigin: '0 50%', ...a(`tr-x 0.45s ${IN + d}s ${OUT} both`) }} />
       <div style={{ padding: '24px 28px' }}>
         <div style={{ fontSize: 36, fontWeight: 700, lineHeight: 1.3 }}>{name}</div>
         <div style={{ fontSize: 26, color: muted }}>{sub}</div>
-        <div style={{ fontSize: 30, lineHeight: 1.5, marginTop: 22, height: 230 }}>{fate}</div>
+        <div style={{ fontSize: 30, lineHeight: 1.5, marginTop: 20, height: 236 }}>{fate}</div>
         <div style={{ fontSize: 26, color: muted }}>適合放</div>
         <div style={{ fontSize: 32, fontWeight: 700, lineHeight: 1.35 }}>{fit}</div>
       </div>
@@ -893,14 +918,14 @@ const Secret: Page = () => {
   return (
     <Frame>
       <Title sub="內部文件、投稿前草稿、合作方的保密文件都算。付費的個人版也是個人版">未公開的文件，不要放進個人版</Title>
-      <div style={{ position: 'absolute', left: PAD, right: PAD, top: 236, height: 560 }}>
-        <Place x={0} w={400} top={human} d={0.1} name="個人版 Gemini" sub="含付費的 AI Pro" fate={<>部分對話由人工審閱，也可能用來改進模型。Google 提醒不要輸入機密</>} fit="已公開的論文" />
-        <Place x={416} w={400} top={human} d={0.25} name="個人版 Notebook" sub="Gemini Notebook" fate={<>上傳內容不經人工審閱，也不用來訓練。從 Gemini 使用時，適用 Gemini 的條款</>} fit="已公開的論文" />
+      <div style={{ position: 'absolute', left: PAD, right: PAD, top: 236, height: 512 }}>
+        <Place x={0} w={400} top={human} d={0.1} name="個人版 Gemini" sub="含付費的 AI Pro" fate={<>部分對話由人工審閱，也可能用來改進模型。<br />Google 提醒<br />不要輸入機密</>} fit="已公開的論文" />
+        <Place x={416} w={400} top={human} d={0.25} name="個人版 Notebook" sub="Gemini Notebook" fate={<>上傳內容不經人工審閱，也不用來訓練。<br />從 Gemini 使用時，<br />適用 Gemini 的條款</>} fit="已公開的論文" />
         <Place x={864} w={400} top={can} d={0.4} name="公司的 Workspace" sub="公司簽約的 Google 帳號" fate={<>未經公司許可，不會人工審閱，也不會用來訓練 Google 的模型</>} fit="依公司資安規定" />
         <Place x={1280} w={400} top={can} d={0.55} name="自家機房" sub="模型裝在公司裡" fate={<>資料留在公司內。Gemini、Claude、OpenAI 都已有方案</>} fit="製程與元件資料" />
-        <div data-tr style={{ position: 'absolute', left: 836, top: -10, width: 8, height: 580, background: ink, transformOrigin: '50% 0', ...a(`tr-y 0.6s ${IN + 0.7}s ${OUT} both`) }} />
+        <div data-tr style={{ position: 'absolute', left: 836, top: -10, width: 8, height: 532, background: ink, transformOrigin: '50% 0', ...a(`tr-y 0.6s ${IN + 0.7}s ${OUT} both`) }} />
       </div>
-      <Fade d={1} style={{ position: 'absolute', left: PAD, right: PAD, top: 822, fontSize: 32, lineHeight: 1.45 }}>
+      <Fade d={1} style={{ position: 'absolute', left: PAD, right: PAD, top: 806, fontSize: 32, lineHeight: 1.45 }}>
         <b style={{ color: humanInk }}>Gemini 任務要特別小心：</b>它會讀信箱和文件。不要連接有公司信件的個人帳號。
       </Fade>
       <Source>來源：Google 隱私說明頁（Gemini、Gemini Notebook、Workspace），2026 年 12 月查閱。粗線是公司管得到的界線。</Source>
