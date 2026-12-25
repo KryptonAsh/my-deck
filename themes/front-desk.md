@@ -101,6 +101,8 @@ const role = {
 type Role = keyof typeof role;
 
 const PAD = 120;
+// 新頁淡入後才開始進場動畫
+const IN = 0.2;
 const POP = 'cubic-bezier(0.2, 1.3, 0.4, 1)';
 
 /* 動畫：只在觀眾正在看的那一頁播放，縮圖與匯出直接顯示完成狀態 */
@@ -241,7 +243,7 @@ const Person = ({ kind, w = 240, d = 0 }: { kind: Role; w?: number; d?: number }
       viewBox="0 0 240 260"
       width={w}
       height={(w * 260) / 240}
-      style={{ display: 'block' }}
+      style={{ display: 'block', overflow: 'visible' }}
       role="img"
       aria-label={role[kind].label}
     >
@@ -259,7 +261,8 @@ const Person = ({ kind, w = 240, d = 0 }: { kind: Role; w?: number; d?: number }
             <circle cx="216" cy="130" r="20" fill={sun} />
           </g>
         ) : null}
-        <path d="M18 280 V216 a58 58 0 0 1 58 -58 h88 a58 58 0 0 1 58 58 V280 Z" fill={fill} />
+        {/* 身體往下多畫一截，彈跳時不會露出底邊；多的部分由外層裁掉 */}
+        <path d="M18 360 V216 a58 58 0 0 1 58 -58 h88 a58 58 0 0 1 58 58 V360 Z" fill={fill} />
         <rect x="98" y="126" width="44" height="52" rx="20" fill="#eda900" />
         <rect x="68" y="36" width="104" height="116" rx="50" fill={sun} />
         {kind === 'chat' ? (
@@ -273,7 +276,7 @@ const Person = ({ kind, w = 240, d = 0 }: { kind: Role; w?: number; d?: number }
             <path d="M62 128 V84 C62 40 92 30 120 30 S178 40 178 84 V128 C168 112 170 86 158 70 C134 76 96 72 82 66 C70 84 72 112 62 128 Z" fill={ink} />
             <path d="M102 118 Q120 132 138 118" fill="none" stroke={ink} strokeWidth="6" strokeLinecap="round" />
             <g transform="rotate(-6 150 222)">
-              <rect x="112" y="182" width="78" height="96" rx="8" fill="#ffffff" />
+              <rect x="112" y="182" width="78" height="170" rx="8" fill="#ffffff" />
               <rect x="134" y="174" width="34" height="16" rx="6" fill={ink} />
               <path d="M124 210 l6 6 l10 -12 M124 238 l6 6 l10 -12" fill="none" stroke={fill} strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
               <path d="M150 212 h28 M150 240 h28" stroke={line} strokeWidth="7" strokeLinecap="round" />
@@ -301,7 +304,7 @@ const Person = ({ kind, w = 240, d = 0 }: { kind: Role; w?: number; d?: number }
       </g>
       {kind === 'code' ? (
         <>
-          <rect x="46" y="184" width="148" height="90" rx="10" fill={ink} />
+          <rect x="46" y="184" width="148" height="170" rx="10" fill={ink} />
           <path
             data-fd
             d="M98 206 l-18 17 l18 17 M142 206 l18 17 l-18 17 M127 202 l-14 42"
@@ -330,23 +333,28 @@ const PopUp = ({
   d?: number;
   morph?: string;
 }) => {
-  const box: CSSProperties = { width: w, height: Math.round((w * 260) / 240) };
-  const person = (
-    <div style={box}>
-      <Person kind={kind} w={w} d={d} />
-    </div>
-  );
-  if (morph) return <MorphElement id={morph}>{person}</MorphElement>;
+  const box: CSSProperties = {
+    width: w,
+    height: Math.round((w * 260) / 240),
+    overflow: 'hidden',
+  };
+  const person = <Person kind={kind} w={w} d={d} />;
+  if (morph)
+    return (
+      <MorphElement id={morph}>
+        <div style={box}>{person}</div>
+      </MorphElement>
+    );
   return (
-    <div style={{ ...box, overflow: 'hidden' }}>
-      <Anim play={`fd-pop 0.55s ${d}s ${POP} both`}>{person}</Anim>
+    <div style={box}>
+      <Anim play={`fd-pop 0.5s ${IN + d}s ${POP} both`}>{person}</Anim>
     </div>
   );
 };
 
 const Bubble = ({ children, d = 0 }: { children: ReactNode; d?: number }) => (
   <Anim
-    play={`fd-say 0.32s ${d}s ${POP} both`}
+    play={`fd-say 0.3s ${IN + d}s ${POP} both`}
     style={{
       position: 'relative',
       display: 'inline-block',
@@ -490,7 +498,7 @@ const Mark = ({ children, d = 0.3 }: { children: ReactNode; d?: number }) => {
         backgroundPosition: '0 82%',
         backgroundSize: '100% 46%',
         fontWeight: 700,
-        animation: live ? `fd-swipe 0.45s ${d}s ease-out both` : undefined,
+        animation: live ? `fd-swipe 0.35s ${IN + d}s ease-out both` : undefined,
       }}
     >
       {children}
@@ -600,8 +608,8 @@ const Stripe = ({
   it: ReactNode;
 }) => (
   <div style={{ position: 'relative', height: h, color: '#ffffff' }}>
-    <div style={{ position: 'absolute', left: PAD, bottom: 0 }}>
-      <Person kind={kind} w={204} />
+    <div style={{ position: 'absolute', left: PAD + 10, bottom: 0, height: 206, overflow: 'hidden' }}>
+      <Person kind={kind} w={190} />
     </div>
     <div style={{ position: 'absolute', left: 372, right: 0, top: 0, bottom: 0, background: role[kind].fill }} />
     <div style={{ position: 'absolute', left: 0, width: 372, bottom: 0, height: 10, background: ink }} />
@@ -646,7 +654,7 @@ const Bar = ({
     </div>
     <div style={{ display: 'flex', alignItems: 'center', gap: 24 }}>
       <Anim
-        play={`fd-grow 0.7s ${d}s cubic-bezier(0, 0, 0.2, 1) both`}
+        play={`fd-grow 0.6s ${IN + d}s cubic-bezier(0, 0, 0.2, 1) both`}
         style={{
           width: value * 14.5,
           height: 56,
@@ -655,7 +663,12 @@ const Bar = ({
           transformOrigin: '0 50%',
         }}
       />
-      <span style={{ fontSize: 40, fontWeight: 900 }}>{value.toFixed(1)}%</span>
+      <Anim
+        play={`fd-say 0.25s ${IN + d + 0.5}s ease-out both`}
+        style={{ fontSize: 40, fontWeight: 900, transformOrigin: '0 50%' }}
+      >
+        {value.toFixed(1)}%
+      </Anim>
     </div>
   </div>
 );
@@ -687,18 +700,22 @@ const Gear = ({ size, spin = 14, hole = '#ffffff' }: { size: number; spin?: numb
 
 /* ---------- 換頁 ---------- */
 
-const EASE_OUT = 'cubic-bezier(0, 0, 0.2, 1)';
-const HOLD: Keyframe[] = [{ opacity: 1 }, { opacity: 1 }];
-export const transition: SlideTransition = {
-  duration: 240,
-  exit: { duration: 240, keyframes: HOLD },
-  enter: { duration: 240, easing: EASE_OUT, keyframes: [{ opacity: 0 }, { opacity: 1 }] },
+// 舊頁先淡出、新頁再淡入，避免兩頁文字疊在一起。所有頁面共用同一個底色，所以可以經過底色
+const fade: Pick<SlideTransition, 'throughBackground' | 'exit' | 'enter'> = {
+  throughBackground: true,
+  exit: { duration: 120, easing: 'ease-in', keyframes: [{ opacity: 1 }, { opacity: 0 }] },
+  enter: {
+    duration: 200,
+    delay: 120,
+    easing: 'cubic-bezier(0, 0, 0.2, 1)',
+    keyframes: [{ opacity: 0 }, { opacity: 1 }],
+  },
 };
+export const transition: SlideTransition = { duration: 320, ...fade };
 const morphTransition: SlideTransition = {
-  duration: 280,
-  exit: { duration: 280, keyframes: HOLD },
-  enter: { duration: 280, easing: EASE_OUT, keyframes: [{ opacity: 0 }, { opacity: 1 }] },
-  morph: { duration: 760, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' },
+  duration: 320,
+  ...fade,
+  morph: { duration: 700, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' },
 };
 ```
 
@@ -712,7 +729,9 @@ const morphTransition: SlideTransition = {
   - `fd-grow`：長條從左邊長出來。
   - `fd-spin`、`fd-drive`：齒輪轉動、車子開進來，只用在「模型是引擎」的比喻。
   - 待機：呼吸、眨眼、揮手、打字，幅度很小。
-- 換頁一律用淡入。同一個人物跨頁時用 `MorphElement`，一份簡報一次就好。
+- 換頁：舊頁 0.12 秒淡出，新頁 0.2 秒淡入，不同時淡化，避免兩頁文字重疊。進場動畫等新頁出現後才開始（`IN`）。
+- 同一個人物跨頁時用 `MorphElement`，一份簡報一次就好。前後兩頁的桌面線要在同一個高度，人物才不會浮起來。
+- 數字與標籤要等它所屬的圖形畫完才出現。
 - 逐步顯示（`Steps`）只用在順序有意義的頁面。第一項不包 `Step`，避免畫面空白。
 - 所有動畫經過 `useIsActivePage()`，縮圖與匯出會直接顯示完成畫面。系統設定「減少動態效果」時自動關閉。
 
